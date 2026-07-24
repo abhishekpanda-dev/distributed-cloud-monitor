@@ -1,0 +1,12 @@
+# Maven build output
+target/
+
+# Local infrastructure configuration
+.env
+
+# IDE and operating-system files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
