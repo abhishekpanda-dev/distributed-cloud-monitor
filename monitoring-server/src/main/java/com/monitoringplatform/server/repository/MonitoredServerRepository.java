@@ -9,4 +9,6 @@ import java.util.UUID;
 public interface MonitoredServerRepository extends JpaRepository<MonitoredServer, UUID> {
 
     Optional<MonitoredServer> findByHostname(String hostname);
+
+    boolean existsByHostname(String hostname);
 }
