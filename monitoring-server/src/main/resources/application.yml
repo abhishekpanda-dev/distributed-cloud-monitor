@@ -1,3 +1,17 @@
 spring:
   application:
     name: monitoring-server
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/monitoring}
+    username: ${DATABASE_USERNAME:monitoring}
+    password: ${DATABASE_PASSWORD:change-me-for-local-development}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
