@@ -28,6 +28,15 @@ public class AgentCredentialService {
         return new AgentCredential(rawKey, hash(rawKey));
     }
 
+    public boolean matches(String rawKey, String storedHash) {
+        if (rawKey == null || rawKey.isBlank() || storedHash == null || storedHash.isBlank()) {
+            return false;
+        }
+        byte[] presentedHash = hash(rawKey).getBytes(StandardCharsets.US_ASCII);
+        byte[] expectedHash = storedHash.getBytes(StandardCharsets.US_ASCII);
+        return MessageDigest.isEqual(presentedHash, expectedHash);
+    }
+
     String hash(String rawKey) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")

@@ -1,0 +1,65 @@
+package com.monitoringplatform.server.heartbeat;
+
+import com.monitoringplatform.server.domain.Heartbeat;
+import com.monitoringplatform.server.domain.MonitoredServer;
+import com.monitoringplatform.server.heartbeat.dto.HeartbeatRequest;
+import com.monitoringplatform.server.heartbeat.dto.HeartbeatResponse;
+import com.monitoringplatform.server.repository.HeartbeatRepository;
+import com.monitoringplatform.server.repository.MonitoredServerRepository;
+import com.monitoringplatform.server.security.AgentAuthenticationService;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.UUID;
+
+@Service
+public class HeartbeatIngestionService {
+
+    private final MonitoredServerRepository serverRepository;
+    private final HeartbeatRepository heartbeatRepository;
+    private final AgentAuthenticationService authenticationService;
+    private final Clock clock;
+
+    public HeartbeatIngestionService(
+            MonitoredServerRepository serverRepository,
+            HeartbeatRepository heartbeatRepository,
+            AgentAuthenticationService authenticationService,
+            Clock clock
+    ) {
+        this.serverRepository = serverRepository;
+        this.heartbeatRepository = heartbeatRepository;
+        this.authenticationService = authenticationService;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public HeartbeatResponse ingest(UUID serverId, String agentKey, HeartbeatRequest request) {
+        MonitoredServer server = serverRepository.findById(serverId)
+                .orElseThrow(() -> new ServerNotFoundException(serverId));
+
+        authenticationService.authenticate(server, agentKey);
+        if (!server.getHostname().equals(request.hostname().trim())) {
+            throw new AgentIdentityMismatchException();
+        }
+
+        Instant receivedAt = Instant.now(clock);
+        Heartbeat heartbeat = heartbeatRepository.save(new Heartbeat(
+                server,
+                request.cpuUsage(),
+                request.memoryUsage(),
+                request.diskUsage(),
+                request.recordedAt(),
+                receivedAt
+        ));
+        server.recordHeartbeat(receivedAt);
+
+        return new HeartbeatResponse(
+                heartbeat.getId(),
+                serverId,
+                receivedAt,
+                server.getStatus()
+        );
+    }
+}

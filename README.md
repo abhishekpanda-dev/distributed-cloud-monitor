@@ -109,3 +109,29 @@ because the server is not connected to those services in this milestone.
 Starting with this small endpoint validates the project structure, dependency
 resolution, application startup, JSON serialization, routing, and test setup
 before domain and infrastructure complexity is introduced.
+
+## Agent heartbeat API
+
+Registered agents submit heartbeats to:
+
+```http
+POST /api/v1/agents/{serverId}/heartbeats
+X-Agent-Key: <agent-api-key>
+Content-Type: application/json
+```
+
+```json
+{
+  "hostname": "server-1",
+  "osName": "Linux",
+  "cpuUsage": 41.5,
+  "memoryUsage": 72.0,
+  "diskUsage": 31.2,
+  "recordedAt": "2026-07-24T10:00:00Z"
+}
+```
+
+`X-Agent-Key` is the raw key returned once by agent registration. Missing,
+invalid, or another server's key returns HTTP `401`. The server records its own
+UTC receipt time for liveness; the agent-provided `recordedAt` is historical
+measurement time only.

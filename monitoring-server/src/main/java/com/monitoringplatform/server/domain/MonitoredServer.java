@@ -93,6 +93,11 @@ public class MonitoredServer {
         return agentKeyHash;
     }
 
+    public void recordHeartbeat(Instant receivedAt) {
+        this.lastHeartbeatAt = Objects.requireNonNull(receivedAt, "receivedAt must not be null");
+        this.status = ServerStatus.UP;
+    }
+
     private static String requireText(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(fieldName + " must not be blank");

@@ -1,6 +1,9 @@
 package com.monitoringplatform.server.error;
 
 import com.monitoringplatform.server.agent.DuplicateHostnameException;
+import com.monitoringplatform.server.heartbeat.AgentIdentityMismatchException;
+import com.monitoringplatform.server.heartbeat.ServerNotFoundException;
+import com.monitoringplatform.server.security.InvalidAgentKeyException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +26,30 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return buildResponse(HttpStatus.CONFLICT, exception.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(InvalidAgentKeyException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidAgentKey(
+            InvalidAgentKeyException exception,
+            HttpServletRequest request
+    ) {
+        return buildResponse(HttpStatus.UNAUTHORIZED, exception.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(ServerNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleServerNotFound(
+            ServerNotFoundException exception,
+            HttpServletRequest request
+    ) {
+        return buildResponse(HttpStatus.NOT_FOUND, exception.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(AgentIdentityMismatchException.class)
+    public ResponseEntity<ApiErrorResponse> handleIdentityMismatch(
+            AgentIdentityMismatchException exception,
+            HttpServletRequest request
+    ) {
+        return buildResponse(HttpStatus.FORBIDDEN, exception.getMessage(), request, Map.of());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
