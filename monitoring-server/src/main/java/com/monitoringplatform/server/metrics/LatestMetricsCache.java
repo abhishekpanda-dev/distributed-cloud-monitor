@@ -39,16 +39,21 @@ public class LatestMetricsCache {
     /**
      * Reads and deserializes a cached response. Cache failures behave as misses.
      */
-    public Optional<LatestMetricsResponse> get(UUID serverId) {
+    public CacheLookup get(UUID serverId) {
         try {
             String value = redisTemplate.opsForValue().get(key(serverId));
             return value == null
-                    ? Optional.empty()
-                    : Optional.of(objectMapper.readValue(value, LatestMetricsResponse.class));
-        } catch (RuntimeException | JsonProcessingException exception) {
+                    ? CacheLookup.miss()
+                    : CacheLookup.hit(
+                            objectMapper.readValue(value, LatestMetricsResponse.class));
+        } catch (JsonProcessingException exception) {
+            LOGGER.warn("Latest metrics cache value was invalid for server {}: {}",
+                    serverId, exception.getClass().getSimpleName());
+            return CacheLookup.miss();
+        } catch (RuntimeException exception) {
             LOGGER.warn("Latest metrics cache read failed for server {}: {}",
                     serverId, exception.getClass().getSimpleName());
-            return Optional.empty();
+            return CacheLookup.unavailable();
         }
     }
 
@@ -70,5 +75,25 @@ public class LatestMetricsCache {
 
     static String key(UUID serverId) {
         return KEY_PREFIX + serverId;
+    }
+
+    /**
+     * Distinguishes a successful cache miss from a failed Redis operation.
+     */
+    public record CacheLookup(
+            Optional<LatestMetricsResponse> value,
+            boolean redisAvailable
+    ) {
+        public static CacheLookup hit(LatestMetricsResponse value) {
+            return new CacheLookup(Optional.of(value), true);
+        }
+
+        public static CacheLookup miss() {
+            return new CacheLookup(Optional.empty(), true);
+        }
+
+        public static CacheLookup unavailable() {
+            return new CacheLookup(Optional.empty(), false);
+        }
     }
 }

@@ -39,14 +39,19 @@ public class LatestMetricsService {
         if (!serverRepository.existsById(serverId)) {
             throw new ServerNotFoundException(serverId);
         }
-        return cache.get(serverId).orElseGet(() -> {
-            LatestMetricsResponse response = heartbeatRepository
-                    .findFirstByServerIdOrderByReceivedAtDesc(serverId)
-                    .map(LatestMetricsResponse::from)
-                    .orElseThrow(() -> new LatestMetricsNotFoundException(serverId));
+        LatestMetricsCache.CacheLookup cacheLookup = cache.get(serverId);
+        if (cacheLookup.value().isPresent()) {
+            return cacheLookup.value().orElseThrow();
+        }
+
+        LatestMetricsResponse response = heartbeatRepository
+                .findFirstByServerIdOrderByReceivedAtDesc(serverId)
+                .map(LatestMetricsResponse::from)
+                .orElseThrow(() -> new LatestMetricsNotFoundException(serverId));
+        if (cacheLookup.redisAvailable()) {
             cache.put(response);
-            return response;
-        });
+        }
+        return response;
     }
 
     /**
