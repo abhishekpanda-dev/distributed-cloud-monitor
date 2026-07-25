@@ -3,6 +3,9 @@ package com.monitoringplatform.server.heartbeat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.monitoringplatform.server.domain.ServerStatus;
+import com.monitoringplatform.server.domain.AlertStatus;
+import com.monitoringplatform.server.domain.AlertType;
+import com.monitoringplatform.server.repository.AlertRepository;
 import com.monitoringplatform.server.repository.HeartbeatRepository;
 import com.monitoringplatform.server.repository.MonitoredServerRepository;
 import org.junit.jupiter.api.Test;
@@ -40,18 +43,21 @@ class HeartbeatIngestionIntegrationTest {
     private final ObjectMapper objectMapper;
     private final MonitoredServerRepository serverRepository;
     private final HeartbeatRepository heartbeatRepository;
+    private final AlertRepository alertRepository;
 
     @Autowired
     HeartbeatIngestionIntegrationTest(
             MockMvc mockMvc,
             ObjectMapper objectMapper,
             MonitoredServerRepository serverRepository,
-            HeartbeatRepository heartbeatRepository
+            HeartbeatRepository heartbeatRepository,
+            AlertRepository alertRepository
     ) {
         this.mockMvc = mockMvc;
         this.objectMapper = objectMapper;
         this.serverRepository = serverRepository;
         this.heartbeatRepository = heartbeatRepository;
+        this.alertRepository = alertRepository;
     }
 
     @Test
@@ -166,6 +172,29 @@ class HeartbeatIngestionIntegrationTest {
         assertThat(heartbeatRepository.count()).isEqualTo(heartbeatCountBefore);
     }
 
+    @Test
+    void metricAlertOpensOnceAndResolvesWhenCpuRecovers() throws Exception {
+        RegisteredAgent agent = registerAgent("metric-transition-server");
+
+        submitHeartbeat(agent, "metric-transition-server", 90.0, 40.0, 30.0);
+        assertThat(metricAlerts(agent, AlertType.HIGH_CPU)).isEmpty();
+
+        submitHeartbeat(agent, "metric-transition-server", 90.01, 40.0, 30.0);
+        submitHeartbeat(agent, "metric-transition-server", 99.0, 40.0, 30.0);
+        assertThat(metricAlerts(agent, AlertType.HIGH_CPU))
+                .singleElement()
+                .satisfies(alert ->
+                        assertThat(alert.getStatus()).isEqualTo(AlertStatus.OPEN));
+
+        submitHeartbeat(agent, "metric-transition-server", 90.0, 40.0, 30.0);
+        assertThat(metricAlerts(agent, AlertType.HIGH_CPU))
+                .singleElement()
+                .satisfies(alert -> {
+                    assertThat(alert.getStatus()).isEqualTo(AlertStatus.RESOLVED);
+                    assertThat(alert.getResolvedAt()).isNotNull();
+                });
+    }
+
     private RegisteredAgent registerAgent(String hostname) throws Exception {
         String response = mockMvc.perform(post("/api/v1/agents/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -203,6 +232,39 @@ class HeartbeatIngestionIntegrationTest {
                   "recordedAt": "2026-07-24T10:00:00Z"
                 }
                 """.formatted(hostname);
+    }
+
+    private void submitHeartbeat(
+            RegisteredAgent agent,
+            String hostname,
+            double cpu,
+            double memory,
+            double disk
+    ) throws Exception {
+        mockMvc.perform(post(heartbeatUrl(agent.serverId()))
+                        .header(AGENT_KEY_HEADER, agent.apiKey())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "hostname": "%s",
+                                  "osName": "Linux",
+                                  "cpuUsage": %s,
+                                  "memoryUsage": %s,
+                                  "diskUsage": %s,
+                                  "recordedAt": "2026-07-24T10:00:00Z"
+                                }
+                                """.formatted(hostname, cpu, memory, disk)))
+                .andExpect(status().isCreated());
+    }
+
+    private java.util.List<com.monitoringplatform.server.domain.Alert> metricAlerts(
+            RegisteredAgent agent,
+            AlertType type
+    ) {
+        return alertRepository.findAllByServerIdOrderByCreatedAtDesc(agent.serverId())
+                .stream()
+                .filter(alert -> alert.getType() == type)
+                .toList();
     }
 
     private record RegisteredAgent(UUID serverId, String apiKey) {

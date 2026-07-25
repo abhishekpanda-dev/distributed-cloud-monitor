@@ -71,12 +71,61 @@ public class AlertService {
     }
 
     /**
+     * Creates an open metric alert unless that metric already has an unresolved alert.
+     *
+     * @param server monitored server
+     * @param type metric alert type
+     * @param severity alert severity
+     * @param message human-readable diagnostic
+     * @return the existing or newly persisted alert
+     */
+    @Transactional
+    public Alert createMetricAlert(
+            MonitoredServer server,
+            AlertType type,
+            AlertSeverity severity,
+            String message
+    ) {
+        return findUnresolvedAlert(server.getId(), type).orElseGet(() ->
+                alertRepository.save(new Alert(
+                        server,
+                        type,
+                        severity,
+                        message,
+                        AlertStatus.OPEN,
+                        Instant.now(clock)
+                )));
+    }
+
+    /**
+     * Resolves the matching metric alert when its measurement becomes healthy.
+     *
+     * @param serverId monitored server identifier
+     * @param type metric alert type
+     * @return {@code true} when an alert was resolved
+     */
+    @Transactional
+    public boolean resolveMetricAlert(UUID serverId, AlertType type) {
+        return findUnresolvedAlert(serverId, type)
+                .map(alert -> {
+                    alert.resolve(Instant.now(clock));
+                    return true;
+                })
+                .orElse(false);
+    }
+
+    /**
      * Finds the active offline alert for a server.
      */
     @Transactional(readOnly = true)
     public Optional<Alert> findActiveOfflineAlert(UUID serverId) {
         return alertRepository.findFirstByServerIdAndTypeInAndStatusIn(
                 serverId, OFFLINE_TYPES, UNRESOLVED_STATUSES);
+    }
+
+    private Optional<Alert> findUnresolvedAlert(UUID serverId, AlertType type) {
+        return alertRepository.findFirstByServerIdAndTypeInAndStatusIn(
+                serverId, List.of(type), UNRESOLVED_STATUSES);
     }
 
     /**

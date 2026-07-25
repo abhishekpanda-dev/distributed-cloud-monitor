@@ -101,6 +101,64 @@ class AlertServiceTest {
         assertThat(alertService.resolveOfflineAlert(serverId)).isFalse();
     }
 
+    @Test
+    void metricAlertIsOpenAndNotDuplicated() {
+        when(alertRepository.findFirstByServerIdAndTypeInAndStatusIn(
+                serverId,
+                List.of(AlertType.HIGH_CPU),
+                List.of(AlertStatus.ACTIVE, AlertStatus.OPEN)))
+                .thenReturn(Optional.empty());
+        when(alertRepository.save(org.mockito.ArgumentMatchers.any(Alert.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Alert created = alertService.createMetricAlert(
+                server,
+                AlertType.HIGH_CPU,
+                AlertSeverity.WARNING,
+                "CPU is high"
+        );
+
+        assertThat(created.getStatus()).isEqualTo(AlertStatus.OPEN);
+        assertThat(created.getType()).isEqualTo(AlertType.HIGH_CPU);
+
+        when(alertRepository.findFirstByServerIdAndTypeInAndStatusIn(
+                serverId,
+                List.of(AlertType.HIGH_CPU),
+                List.of(AlertStatus.ACTIVE, AlertStatus.OPEN)))
+                .thenReturn(Optional.of(created));
+
+        assertThat(alertService.createMetricAlert(
+                server,
+                AlertType.HIGH_CPU,
+                AlertSeverity.WARNING,
+                "CPU remains high"
+        )).isSameAs(created);
+        verify(alertRepository).save(
+                org.mockito.ArgumentMatchers.any(Alert.class));
+    }
+
+    @Test
+    void healthyMetricResolvesMatchingOpenAlert() {
+        Alert existing = new Alert(
+                server,
+                AlertType.HIGH_MEMORY,
+                AlertSeverity.WARNING,
+                "Memory is high",
+                AlertStatus.OPEN,
+                NOW.minusSeconds(30)
+        );
+        when(alertRepository.findFirstByServerIdAndTypeInAndStatusIn(
+                serverId,
+                List.of(AlertType.HIGH_MEMORY),
+                List.of(AlertStatus.ACTIVE, AlertStatus.OPEN)))
+                .thenReturn(Optional.of(existing));
+
+        assertThat(alertService.resolveMetricAlert(
+                serverId, AlertType.HIGH_MEMORY)).isTrue();
+        assertThat(existing.getStatus()).isEqualTo(AlertStatus.RESOLVED);
+        assertThat(existing.getResolvedAt()).isEqualTo(NOW);
+    }
+
     private Alert activeAlert() {
         return new Alert(
                 server,

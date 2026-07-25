@@ -1,6 +1,7 @@
 package com.monitoringplatform.server.heartbeat;
 
 import com.monitoringplatform.server.alert.AlertService;
+import com.monitoringplatform.server.alert.MetricAlertEvaluator;
 import com.monitoringplatform.server.domain.Heartbeat;
 import com.monitoringplatform.server.domain.MonitoredServer;
 import com.monitoringplatform.server.heartbeat.dto.HeartbeatRequest;
@@ -22,6 +23,7 @@ public class HeartbeatIngestionService {
     private final HeartbeatRepository heartbeatRepository;
     private final AgentAuthenticationService authenticationService;
     private final AlertService alertService;
+    private final MetricAlertEvaluator metricAlertEvaluator;
     private final Clock clock;
 
     public HeartbeatIngestionService(
@@ -29,12 +31,14 @@ public class HeartbeatIngestionService {
             HeartbeatRepository heartbeatRepository,
             AgentAuthenticationService authenticationService,
             AlertService alertService,
+            MetricAlertEvaluator metricAlertEvaluator,
             Clock clock
     ) {
         this.serverRepository = serverRepository;
         this.heartbeatRepository = heartbeatRepository;
         this.authenticationService = authenticationService;
         this.alertService = alertService;
+        this.metricAlertEvaluator = metricAlertEvaluator;
         this.clock = clock;
     }
 
@@ -59,6 +63,7 @@ public class HeartbeatIngestionService {
         ));
         server.recordHeartbeat(receivedAt);
         alertService.resolveOfflineAlert(serverId);
+        metricAlertEvaluator.evaluate(server, request);
 
         return new HeartbeatResponse(
                 heartbeat.getId(),
