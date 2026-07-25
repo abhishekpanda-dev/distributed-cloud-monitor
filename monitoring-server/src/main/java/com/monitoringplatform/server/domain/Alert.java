@@ -99,6 +99,19 @@ public class Alert {
         return resolvedAt;
     }
 
+    public void resolve(Instant resolutionTime) {
+        if (status == AlertStatus.RESOLVED) {
+            return;
+        }
+        Instant resolved = Objects.requireNonNull(
+                resolutionTime, "resolutionTime must not be null");
+        if (resolved.isBefore(createdAt)) {
+            throw new IllegalArgumentException("resolutionTime must not precede createdAt");
+        }
+        this.status = AlertStatus.RESOLVED;
+        this.resolvedAt = resolved;
+    }
+
     private static String requireText(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(fieldName + " must not be blank");

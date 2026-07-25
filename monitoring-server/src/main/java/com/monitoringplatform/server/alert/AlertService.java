@@ -1,0 +1,107 @@
+package com.monitoringplatform.server.alert;
+
+import com.monitoringplatform.server.domain.Alert;
+import com.monitoringplatform.server.domain.AlertSeverity;
+import com.monitoringplatform.server.domain.AlertStatus;
+import com.monitoringplatform.server.domain.AlertType;
+import com.monitoringplatform.server.domain.MonitoredServer;
+import com.monitoringplatform.server.repository.AlertRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Owns alert creation, duplicate prevention, resolution, and history queries.
+ */
+@Service
+public class AlertService {
+    private static final AlertType OFFLINE_TYPE = AlertType.SERVER_OFFLINE;
+    private static final AlertStatus ACTIVE_STATUS = AlertStatus.ACTIVE;
+    private static final List<AlertType> OFFLINE_TYPES =
+            List.of(AlertType.SERVER_OFFLINE, AlertType.SERVER_DOWN);
+    private static final List<AlertStatus> UNRESOLVED_STATUSES =
+            List.of(AlertStatus.ACTIVE, AlertStatus.OPEN);
+
+    private final AlertRepository alertRepository;
+    private final Clock clock;
+
+    public AlertService(AlertRepository alertRepository, Clock clock) {
+        this.alertRepository = alertRepository;
+        this.clock = clock;
+    }
+
+    /**
+     * Creates the server's offline alert unless one is already active.
+     *
+     * @param server server that stopped reporting
+     * @return the existing or newly persisted active alert
+     */
+    @Transactional
+    public Alert createOfflineAlert(MonitoredServer server) {
+        return findActiveOfflineAlert(server.getId()).orElseGet(() ->
+                alertRepository.save(new Alert(
+                        server,
+                        OFFLINE_TYPE,
+                        AlertSeverity.CRITICAL,
+                        "Server '%s' is offline".formatted(server.getHostname()),
+                        ACTIVE_STATUS,
+                        Instant.now(clock)
+                )));
+    }
+
+    /**
+     * Resolves an active offline alert if one exists.
+     *
+     * @param serverId monitored server identifier
+     * @return {@code true} when an alert was resolved
+     */
+    @Transactional
+    public boolean resolveOfflineAlert(UUID serverId) {
+        return findActiveOfflineAlert(serverId)
+                .map(alert -> {
+                    alert.resolve(Instant.now(clock));
+                    return true;
+                })
+                .orElse(false);
+    }
+
+    /**
+     * Finds the active offline alert for a server.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Alert> findActiveOfflineAlert(UUID serverId) {
+        return alertRepository.findFirstByServerIdAndTypeInAndStatusIn(
+                serverId, OFFLINE_TYPES, UNRESOLVED_STATUSES);
+    }
+
+    /**
+     * Returns every unresolved alert, including legacy {@code OPEN} records.
+     */
+    @Transactional(readOnly = true)
+    public List<Alert> findUnresolved() {
+        return alertRepository.findAllByStatusInOrderByCreatedAtDesc(UNRESOLVED_STATUSES);
+    }
+
+    /**
+     * Returns alert history, optionally filtered by status.
+     */
+    @Transactional(readOnly = true)
+    public List<Alert> findAll(AlertStatus status) {
+        return status == null
+                ? alertRepository.findAllByOrderByCreatedAtDesc()
+                : alertRepository.findAllByStatusOrderByCreatedAtDesc(status);
+    }
+
+    /**
+     * Returns all alerts for one server, newest first.
+     */
+    @Transactional(readOnly = true)
+    public List<Alert> findHistory(UUID serverId) {
+        return alertRepository.findAllByServerIdOrderByCreatedAtDesc(serverId);
+    }
+}

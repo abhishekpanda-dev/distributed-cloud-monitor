@@ -98,6 +98,10 @@ public class MonitoredServer {
         this.status = ServerStatus.UP;
     }
 
+    public void markOffline() {
+        this.status = ServerStatus.DOWN;
+    }
+
     private static String requireText(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(fieldName + " must not be blank");

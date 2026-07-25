@@ -17,3 +17,7 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
+
+monitoring:
+  offline-check-interval: 30s
+  offline-threshold: 60s
