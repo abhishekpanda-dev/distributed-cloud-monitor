@@ -7,6 +7,12 @@ spring:
     password: ${DATABASE_PASSWORD:change-me-for-local-development}
     hikari:
       connection-init-sql: SET TIME ZONE 'UTC'
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      repositories:
+        enabled: false
   jpa:
     hibernate:
       ddl-auto: validate
@@ -21,3 +27,4 @@ spring:
 monitoring:
   offline-check-interval: 30s
   offline-threshold: 60s
+  latest-metrics-cache-ttl: 60s

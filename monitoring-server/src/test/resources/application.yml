@@ -1,0 +1,2 @@
+monitoring:
+  offline-check-interval: 24h

@@ -3,6 +3,7 @@ package com.monitoringplatform.server.error;
 import com.monitoringplatform.server.agent.DuplicateHostnameException;
 import com.monitoringplatform.server.heartbeat.AgentIdentityMismatchException;
 import com.monitoringplatform.server.heartbeat.ServerNotFoundException;
+import com.monitoringplatform.server.metrics.LatestMetricsNotFoundException;
 import com.monitoringplatform.server.security.InvalidAgentKeyException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -39,6 +40,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ServerNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleServerNotFound(
             ServerNotFoundException exception,
+            HttpServletRequest request
+    ) {
+        return buildResponse(HttpStatus.NOT_FOUND, exception.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(LatestMetricsNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleLatestMetricsNotFound(
+            LatestMetricsNotFoundException exception,
             HttpServletRequest request
     ) {
         return buildResponse(HttpStatus.NOT_FOUND, exception.getMessage(), request, Map.of());
