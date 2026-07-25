@@ -135,3 +135,29 @@ Content-Type: application/json
 invalid, or another server's key returns HTTP `401`. The server records its own
 UTC receipt time for liveness; the agent-provided `recordedAt` is historical
 measurement time only.
+
+## Run the monitoring agent
+
+The Java 21 agent uses OSHI to read host CPU ticks, physical memory totals and
+availability, and mounted filesystem capacity. Configure it with:
+
+```text
+MONITORING_SERVER_URL=http://localhost:8080/api/v1/agents/<serverId>/heartbeats
+AGENT_HOSTNAME=server-1
+AGENT_API_KEY=<raw-key-returned-by-registration>
+HEARTBEAT_INTERVAL_SECONDS=5
+```
+
+`MONITORING_SERVER_URL` is the complete heartbeat endpoint, including the
+registered server ID. `HEARTBEAT_INTERVAL_SECONDS` is optional and defaults to
+five seconds. Build and run the agent with:
+
+```shell
+mvn -pl monitoring-agent package
+java -jar monitoring-agent/target/monitoring-agent-0.0.1-SNAPSHOT.jar
+```
+
+The agent sends immediately and then uses fixed-delay scheduling, waiting for
+the configured interval after each attempt finishes. HTTP connections time out
+after five seconds and individual requests after ten seconds. Failed requests
+are logged and retried at the next interval without terminating the process.
