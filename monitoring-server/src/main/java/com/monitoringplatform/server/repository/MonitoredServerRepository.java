@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 public interface MonitoredServerRepository extends JpaRepository<MonitoredServer, UUID>,
@@ -27,4 +28,6 @@ public interface MonitoredServerRepository extends JpaRepository<MonitoredServer
     long countByActiveTrue();
 
     long countByActiveTrueAndStatus(com.monitoringplatform.server.domain.ServerStatus status);
+
+    List<MonitoredServer> findAllByActiveTrue();
 }

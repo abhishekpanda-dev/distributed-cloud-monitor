@@ -10,6 +10,8 @@ import com.monitoringplatform.server.metrics.LatestMetricsService;
 import com.monitoringplatform.server.repository.HeartbeatRepository;
 import com.monitoringplatform.server.repository.MonitoredServerRepository;
 import com.monitoringplatform.server.security.AgentAuthenticationService;
+import com.monitoringplatform.server.realtime.RealtimeEventPublisher;
+import com.monitoringplatform.server.domain.ServerStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +29,7 @@ public class HeartbeatIngestionService {
     private final MetricAlertEvaluator metricAlertEvaluator;
     private final LatestMetricsService latestMetricsService;
     private final Clock clock;
+    private final RealtimeEventPublisher events;
 
     public HeartbeatIngestionService(
             MonitoredServerRepository serverRepository,
@@ -35,7 +38,8 @@ public class HeartbeatIngestionService {
             AlertService alertService,
             MetricAlertEvaluator metricAlertEvaluator,
             LatestMetricsService latestMetricsService,
-            Clock clock
+            Clock clock,
+            RealtimeEventPublisher events
     ) {
         this.serverRepository = serverRepository;
         this.heartbeatRepository = heartbeatRepository;
@@ -44,6 +48,7 @@ public class HeartbeatIngestionService {
         this.metricAlertEvaluator = metricAlertEvaluator;
         this.latestMetricsService = latestMetricsService;
         this.clock = clock;
+        this.events = events;
     }
 
     @Transactional
@@ -57,6 +62,7 @@ public class HeartbeatIngestionService {
         }
 
         Instant receivedAt = Instant.now(clock);
+        ServerStatus previousStatus = server.getStatus();
         Heartbeat heartbeat = heartbeatRepository.save(new Heartbeat(
                 server,
                 request.cpuUsage(),
@@ -69,6 +75,10 @@ public class HeartbeatIngestionService {
         alertService.resolveOfflineAlert(serverId);
         metricAlertEvaluator.evaluate(server, request);
         latestMetricsService.cacheAfterCommit(heartbeat);
+        events.heartbeatAccepted(heartbeat);
+        if (previousStatus != ServerStatus.UP) {
+            events.serverStatusChanged(server, previousStatus, receivedAt);
+        }
 
         return new HeartbeatResponse(
                 heartbeat.getId(),

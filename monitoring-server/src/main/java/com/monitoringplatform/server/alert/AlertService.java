@@ -6,6 +6,7 @@ import com.monitoringplatform.server.domain.AlertStatus;
 import com.monitoringplatform.server.domain.AlertType;
 import com.monitoringplatform.server.domain.MonitoredServer;
 import com.monitoringplatform.server.repository.AlertRepository;
+import com.monitoringplatform.server.realtime.RealtimeEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
@@ -32,10 +33,16 @@ public class AlertService {
 
     private final AlertRepository alertRepository;
     private final Clock clock;
+    private final RealtimeEventPublisher events;
 
-    public AlertService(AlertRepository alertRepository, Clock clock) {
+    public AlertService(
+            AlertRepository alertRepository,
+            Clock clock,
+            RealtimeEventPublisher events
+    ) {
         this.alertRepository = alertRepository;
         this.clock = clock;
+        this.events = events;
     }
 
     /**
@@ -46,15 +53,18 @@ public class AlertService {
      */
     @Transactional
     public Alert createOfflineAlert(MonitoredServer server) {
-        return findActiveOfflineAlert(server.getId()).orElseGet(() ->
-                alertRepository.save(new Alert(
+        return findActiveOfflineAlert(server.getId()).orElseGet(() -> {
+            Alert alert = alertRepository.save(new Alert(
                         server,
                         OFFLINE_TYPE,
                         AlertSeverity.CRITICAL,
                         "Server '%s' is offline".formatted(server.getHostname()),
                         ACTIVE_STATUS,
                         Instant.now(clock)
-                )));
+                ));
+            events.alertOpened(alert);
+            return alert;
+        });
     }
 
     /**
@@ -68,6 +78,7 @@ public class AlertService {
         return findActiveOfflineAlert(serverId)
                 .map(alert -> {
                     alert.resolve(Instant.now(clock));
+                    events.alertResolved(alert);
                     return true;
                 })
                 .orElse(false);
@@ -89,15 +100,18 @@ public class AlertService {
             AlertSeverity severity,
             String message
     ) {
-        return findUnresolvedAlert(server.getId(), type).orElseGet(() ->
-                alertRepository.save(new Alert(
+        return findUnresolvedAlert(server.getId(), type).orElseGet(() -> {
+            Alert alert = alertRepository.save(new Alert(
                         server,
                         type,
                         severity,
                         message,
                         AlertStatus.OPEN,
                         Instant.now(clock)
-                )));
+                ));
+            events.alertOpened(alert);
+            return alert;
+        });
     }
 
     /**
@@ -112,6 +126,7 @@ public class AlertService {
         return findUnresolvedAlert(serverId, type)
                 .map(alert -> {
                     alert.resolve(Instant.now(clock));
+                    events.alertResolved(alert);
                     return true;
                 })
                 .orElse(false);
@@ -165,7 +180,10 @@ public class AlertService {
     @Transactional
     public Alert resolve(UUID id) {
         Alert alert = find(id);
-        alert.resolve(Instant.now(clock));
+        if (alert.getStatus() != AlertStatus.RESOLVED) {
+            alert.resolve(Instant.now(clock));
+            events.alertResolved(alert);
+        }
         return alert;
     }
 

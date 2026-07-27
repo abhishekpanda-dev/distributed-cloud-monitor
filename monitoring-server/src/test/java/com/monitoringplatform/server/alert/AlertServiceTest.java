@@ -21,6 +21,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import com.monitoringplatform.server.realtime.RealtimeEventPublisher;
 
 class AlertServiceTest {
     private static final Instant NOW = Instant.parse("2026-07-25T12:00:00Z");
@@ -35,7 +36,8 @@ class AlertServiceTest {
         alertRepository = mock(AlertRepository.class);
         alertService = new AlertService(
                 alertRepository,
-                Clock.fixed(NOW, ZoneOffset.UTC)
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                mock(RealtimeEventPublisher.class)
         );
         server = mock(MonitoredServer.class);
         serverId = UUID.randomUUID();

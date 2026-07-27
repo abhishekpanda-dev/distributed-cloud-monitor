@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import com.monitoringplatform.server.realtime.RealtimeEventPublisher;
 
 /**
  * Periodically marks stale monitored servers down and raises one offline alert.
@@ -21,16 +22,19 @@ public class OfflineDetectionService {
     private final AlertService alertService;
     private final Clock clock;
     private final Duration offlineThreshold;
+    private final RealtimeEventPublisher events;
 
     public OfflineDetectionService(
             MonitoredServerRepository serverRepository,
             AlertService alertService,
             Clock clock,
+            RealtimeEventPublisher events,
             @Value("${monitoring.offline-threshold:60s}") Duration offlineThreshold
     ) {
         this.serverRepository = serverRepository;
         this.alertService = alertService;
         this.clock = clock;
+        this.events = events;
         this.offlineThreshold = offlineThreshold;
     }
 
@@ -41,10 +45,14 @@ public class OfflineDetectionService {
     @Transactional
     public void detectOfflineServers() {
         Instant cutoff = Instant.now(clock).minus(offlineThreshold);
-        for (MonitoredServer server : serverRepository.findAll()) {
+        for (MonitoredServer server : serverRepository.findAllByActiveTrue()) {
             if (isOffline(server, cutoff)) {
+                ServerStatus previousStatus = server.getStatus();
                 server.markOffline();
                 alertService.createOfflineAlert(server);
+                if (previousStatus != ServerStatus.DOWN) {
+                    events.serverStatusChanged(server, previousStatus, Instant.now(clock));
+                }
             }
         }
     }
