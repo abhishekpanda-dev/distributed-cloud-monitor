@@ -42,6 +42,12 @@ public class MonitoredServer {
     @Column(name = "agent_key_hash", nullable = false)
     private String agentKeyHash;
 
+    @Column(nullable = false)
+    private boolean active = true;
+
+    @Column(name = "deregistered_at")
+    private Instant deregisteredAt;
+
     protected MonitoredServer() {
     }
 
@@ -91,6 +97,20 @@ public class MonitoredServer {
 
     public String getAgentKeyHash() {
         return agentKeyHash;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    public Instant getDeregisteredAt() {
+        return deregisteredAt;
+    }
+
+    public void deregister(Instant at) {
+        active = false;
+        deregisteredAt = Objects.requireNonNull(at, "at must not be null");
+        status = ServerStatus.DOWN;
     }
 
     public void recordHeartbeat(Instant receivedAt) {

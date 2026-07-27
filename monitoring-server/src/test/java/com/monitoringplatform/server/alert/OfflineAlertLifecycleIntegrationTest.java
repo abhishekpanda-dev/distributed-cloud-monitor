@@ -109,6 +109,6 @@ class OfflineAlertLifecycleIntegrationTest {
 
         mockMvc.perform(get("/api/v1/alerts").param("status", "RESOLVED"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].status").value("RESOLVED"));
+                .andExpect(jsonPath("$.content[0].status").value("RESOLVED"));
     }
 }

@@ -8,6 +8,9 @@ import com.monitoringplatform.server.domain.MonitoredServer;
 import com.monitoringplatform.server.repository.AlertRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -152,5 +155,43 @@ public class AlertService {
     @Transactional(readOnly = true)
     public List<Alert> findHistory(UUID serverId) {
         return alertRepository.findAllByServerIdOrderByCreatedAtDesc(serverId);
+    }
+
+    @Transactional(readOnly = true)
+    public Alert find(UUID id) {
+        return alertRepository.findById(id).orElseThrow(() -> new AlertNotFoundException(id));
+    }
+
+    @Transactional
+    public Alert resolve(UUID id) {
+        Alert alert = find(id);
+        alert.resolve(Instant.now(clock));
+        return alert;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Alert> search(
+            UUID serverId,
+            AlertType type,
+            AlertSeverity severity,
+            AlertStatus status,
+            Instant from,
+            Instant to,
+            Pageable pageable
+    ) {
+        Specification<Alert> specification = Specification.where(null);
+        if (serverId != null) specification = specification.and(
+                (root, query, cb) -> cb.equal(root.get("server").get("id"), serverId));
+        if (type != null) specification = specification.and(
+                (root, query, cb) -> cb.equal(root.get("type"), type));
+        if (severity != null) specification = specification.and(
+                (root, query, cb) -> cb.equal(root.get("severity"), severity));
+        if (status != null) specification = specification.and(
+                (root, query, cb) -> cb.equal(root.get("status"), status));
+        if (from != null) specification = specification.and(
+                (root, query, cb) -> cb.greaterThanOrEqualTo(root.get("createdAt"), from));
+        if (to != null) specification = specification.and(
+                (root, query, cb) -> cb.lessThanOrEqualTo(root.get("createdAt"), to));
+        return alertRepository.findAll(specification, pageable);
     }
 }

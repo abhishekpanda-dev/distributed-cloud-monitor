@@ -30,7 +30,7 @@ public class AgentRegistrationService {
 
     public AgentRegistrationResponse register(AgentRegistrationRequest request) {
         String hostname = request.hostname().trim();
-        if (serverRepository.existsByHostname(hostname)) {
+        if (serverRepository.existsByHostnameAndActiveTrue(hostname)) {
             throw new DuplicateHostnameException(hostname);
         }
 
@@ -52,7 +52,7 @@ public class AgentRegistrationService {
                     credential.rawKey()
             );
         } catch (DataIntegrityViolationException exception) {
-            if (serverRepository.existsByHostname(hostname)) {
+            if (serverRepository.existsByHostnameAndActiveTrue(hostname)) {
                 throw new DuplicateHostnameException(hostname);
             }
             throw exception;

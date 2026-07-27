@@ -1,6 +1,7 @@
 package com.monitoringplatform.server.error;
 
 import com.monitoringplatform.server.agent.DuplicateHostnameException;
+import com.monitoringplatform.server.alert.AlertNotFoundException;
 import com.monitoringplatform.server.heartbeat.AgentIdentityMismatchException;
 import com.monitoringplatform.server.heartbeat.ServerNotFoundException;
 import com.monitoringplatform.server.metrics.LatestMetricsNotFoundException;
@@ -12,6 +13,8 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import jakarta.validation.ConstraintViolationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -43,6 +46,19 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return buildResponse(HttpStatus.NOT_FOUND, exception.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler(AlertNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleAlertNotFound(
+            AlertNotFoundException exception, HttpServletRequest request) {
+        return buildResponse(HttpStatus.NOT_FOUND, exception.getMessage(), request, Map.of());
+    }
+
+    @ExceptionHandler({IllegalArgumentException.class, ConstraintViolationException.class,
+            MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<ApiErrorResponse> handleBadRequest(
+            Exception exception, HttpServletRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, exception.getMessage(), request, Map.of());
     }
 
     @ExceptionHandler(LatestMetricsNotFoundException.class)

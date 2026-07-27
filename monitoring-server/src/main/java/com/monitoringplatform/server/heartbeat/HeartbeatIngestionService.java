@@ -48,7 +48,7 @@ public class HeartbeatIngestionService {
 
     @Transactional
     public HeartbeatResponse ingest(UUID serverId, String agentKey, HeartbeatRequest request) {
-        MonitoredServer server = serverRepository.findById(serverId)
+        MonitoredServer server = serverRepository.findByIdAndActiveTrue(serverId)
                 .orElseThrow(() -> new ServerNotFoundException(serverId));
 
         authenticationService.authenticate(server, agentKey);
