@@ -1,12 +1,36 @@
+name: monitoring-platform
+
+x-agent-common: &agent-common
+  build:
+    context: .
+    dockerfile: monitoring-agent/Dockerfile
+  restart: unless-stopped
+  depends_on:
+    monitoring-server:
+      condition: service_healthy
+    agent-credentials-init:
+      condition: service_completed_successfully
+  environment:
+    HEARTBEAT_INTERVAL_SECONDS: ${HEARTBEAT_INTERVAL_SECONDS:-5}
+  healthcheck:
+    test: ["CMD-SHELL", "kill -0 1"]
+    interval: 15s
+    timeout: 3s
+    retries: 3
+    start_period: 10s
+  networks:
+    - monitoring
+
 services:
   postgres:
-    image: postgres:16
+    image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      TZ: ${APP_TIMEZONE:-UTC}
-      PGTZ: ${APP_TIMEZONE:-UTC}
+      POSTGRES_DB: ${POSTGRES_DB:-monitoring}
+      POSTGRES_USER: ${POSTGRES_USER:-monitoring}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-postgres-password-change-me}
+      TZ: UTC
+      PGTZ: UTC
     command: ["postgres", "-c", "timezone=UTC"]
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
@@ -16,11 +40,14 @@ services:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 12
       start_period: 10s
+    networks:
+      - monitoring
 
   redis:
-    image: redis:7
+    image: redis:7-alpine
+    restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "${REDIS_PORT:-6379}:6379"
@@ -30,8 +57,111 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
-      retries: 10
+      retries: 12
       start_period: 5s
+    networks:
+      - monitoring
+
+  monitoring-server:
+    build:
+      context: .
+      dockerfile: monitoring-server/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-monitoring}?options=-c%20TimeZone=UTC
+      DATABASE_USERNAME: ${POSTGRES_USER:-monitoring}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-dev-postgres-password-change-me}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET:-development-only-jwt-secret-change-before-production}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-PT1H}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-dev-admin-password-change-me}
+      MONITORING_CORS_ALLOWED_ORIGIN: ${MONITORING_CORS_ALLOWED_ORIGIN:-http://localhost:5173}
+      TZ: UTC
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+    networks:
+      - monitoring
+
+  agent-credentials-init:
+    image: postgres:16-alpine
+    restart: "no"
+    depends_on:
+      monitoring-server:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-monitoring}
+      PGUSER: ${POSTGRES_USER:-monitoring}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-dev-postgres-password-change-me}
+      AGENT_1_API_KEY: ${AGENT_1_API_KEY:-dev_agent_1_change_me_32_chars_minimum}
+      AGENT_2_API_KEY: ${AGENT_2_API_KEY:-dev_agent_2_change_me_32_chars_minimum}
+      AGENT_3_API_KEY: ${AGENT_3_API_KEY:-dev_agent_3_change_me_32_chars_minimum}
+    volumes:
+      - ./infrastructure/postgres/seed-development-agents.sh:/usr/local/bin/seed-development-agents:ro
+    entrypoint: ["/bin/sh", "/usr/local/bin/seed-development-agents"]
+    networks:
+      - monitoring
+
+  monitoring-agent-1:
+    <<: *agent-common
+    environment:
+      MONITORING_SERVER_URL: http://monitoring-server:8080/api/v1/agents/10000000-0000-0000-0000-000000000001/heartbeats
+      AGENT_HOSTNAME: monitor-node-01
+      AGENT_API_KEY: ${AGENT_1_API_KEY:-dev_agent_1_change_me_32_chars_minimum}
+      HEARTBEAT_INTERVAL_SECONDS: ${HEARTBEAT_INTERVAL_SECONDS:-5}
+
+  monitoring-agent-2:
+    <<: *agent-common
+    environment:
+      MONITORING_SERVER_URL: http://monitoring-server:8080/api/v1/agents/10000000-0000-0000-0000-000000000002/heartbeats
+      AGENT_HOSTNAME: monitor-node-02
+      AGENT_API_KEY: ${AGENT_2_API_KEY:-dev_agent_2_change_me_32_chars_minimum}
+      HEARTBEAT_INTERVAL_SECONDS: ${HEARTBEAT_INTERVAL_SECONDS:-5}
+
+  monitoring-agent-3:
+    <<: *agent-common
+    environment:
+      MONITORING_SERVER_URL: http://monitoring-server:8080/api/v1/agents/10000000-0000-0000-0000-000000000003/heartbeats
+      AGENT_HOSTNAME: monitor-node-03
+      AGENT_API_KEY: ${AGENT_3_API_KEY:-dev_agent_3_change_me_32_chars_minimum}
+      HEARTBEAT_INTERVAL_SECONDS: ${HEARTBEAT_INTERVAL_SECONDS:-5}
+
+  monitoring-dashboard:
+    build:
+      context: .
+      dockerfile: monitoring-dashboard/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      monitoring-server:
+        condition: service_healthy
+    ports:
+      - "${DASHBOARD_PORT:-5173}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    networks:
+      - monitoring
+
+networks:
+  monitoring:
+    driver: bridge
 
 volumes:
   postgres-data:
