@@ -54,7 +54,7 @@ describe("monitoring dashboard", () => {
     await userEvent.type(screen.getByLabelText("Password"), "secret");
     await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
     await waitFor(() => expect(sessionStorage.getItem("monitoring.accessToken")).toBe("jwt-token"));
-    expect(await screen.findByText("System health")).toBeInTheDocument();
+    expect(await screen.findByText("Infrastructure overview")).toBeInTheDocument();
   });
 
   it("renders servers and their latest metrics from REST", async () => {
@@ -65,7 +65,7 @@ describe("monitoring dashboard", () => {
     expect(screen.getByText("21.4%")).toBeInTheDocument();
     expect(screen.getByText("54.2%")).toBeInTheDocument();
     expect(screen.getByText("68.8%")).toBeInTheDocument();
-    expect(screen.getByText("UP")).toBeInTheDocument();
+    expect(screen.getAllByText("Healthy").length).toBeGreaterThan(0);
   });
 
   it("applies authenticated real-time heartbeat and status events", async () => {
@@ -82,7 +82,7 @@ describe("monitoring dashboard", () => {
       eventType: "SERVER_DOWN", serverId: "server-1", hostname: "edge-prod-01",
       previousStatus: "UP", status: "DOWN", occurredAt: new Date().toISOString()
     });
-    expect(await screen.findByText("92.6%")).toBeInTheDocument();
-    expect(screen.getByText("DOWN")).toBeInTheDocument();
+    expect((await screen.findAllByText("92.6%")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Offline").length).toBeGreaterThan(0);
   });
 });
