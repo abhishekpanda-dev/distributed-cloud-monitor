@@ -18,6 +18,7 @@ import java.time.Instant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static com.monitoringplatform.server.auth.AuthTestSupport.*;
 
 @Testcontainers
 @SpringBootTest
@@ -35,10 +36,12 @@ class Milestone8ApiIntegrationTest {
 
     private MonitoredServer server;
     private Alert alert;
+    private String token;
     private final Instant base = Instant.parse("2026-01-02T03:04:05Z");
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
+        token = login(mockMvc);
         alerts.deleteAll();
         heartbeats.deleteAll();
         servers.deleteAll();
@@ -52,17 +55,17 @@ class Milestone8ApiIntegrationTest {
 
     @Test
     void listsGetsAndSoftDeregistersServersWithoutDeletingHistory() throws Exception {
-        mockMvc.perform(get("/api/v1/servers").param("page", "0").param("size", "10"))
+        mockMvc.perform(get("/api/v1/servers").with(bearer(token)).param("page", "0").param("size", "10"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(server.getId().toString()))
                 .andExpect(jsonPath("$.totalElements").value(1));
-        mockMvc.perform(get("/api/v1/servers/{id}", server.getId()))
+        mockMvc.perform(get("/api/v1/servers/{id}", server.getId()).with(bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hostname").value("m8-host"));
 
-        mockMvc.perform(delete("/api/v1/servers/{id}", server.getId()))
+        mockMvc.perform(delete("/api/v1/servers/{id}", server.getId()).with(bearer(token)))
                 .andExpect(status().isNoContent());
-        mockMvc.perform(get("/api/v1/servers/{id}", server.getId()))
+        mockMvc.perform(get("/api/v1/servers/{id}", server.getId()).with(bearer(token)))
                 .andExpect(status().isNotFound());
 
         assertThat(heartbeats.count()).isEqualTo(2);
@@ -74,6 +77,7 @@ class Milestone8ApiIntegrationTest {
     @Test
     void filtersAndPaginatesMetricHistory() throws Exception {
         mockMvc.perform(get("/api/v1/servers/{id}/metrics/history", server.getId())
+                        .with(bearer(token))
                         .param("from", base.plusSeconds(15).toString())
                         .param("to", base.plusSeconds(25).toString())
                         .param("page", "0").param("size", "1"))
@@ -85,6 +89,7 @@ class Milestone8ApiIntegrationTest {
     @Test
     void filtersGetsAndResolvesAlertsAndBuildsSummary() throws Exception {
         mockMvc.perform(get("/api/v1/alerts")
+                        .with(bearer(token))
                         .param("serverId", server.getId().toString())
                         .param("type", "HIGH_CPU").param("severity", "WARNING")
                         .param("status", "OPEN").param("from", base.toString())
@@ -93,14 +98,14 @@ class Milestone8ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(alert.getId().toString()));
-        mockMvc.perform(get("/api/v1/alerts/{id}", alert.getId()))
+        mockMvc.perform(get("/api/v1/alerts/{id}", alert.getId()).with(bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("OPEN"));
-        mockMvc.perform(patch("/api/v1/alerts/{id}/resolve", alert.getId()))
+        mockMvc.perform(patch("/api/v1/alerts/{id}/resolve", alert.getId()).with(bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("RESOLVED"))
                 .andExpect(jsonPath("$.resolvedAt").isNotEmpty());
-        mockMvc.perform(get("/api/v1/dashboard/summary"))
+        mockMvc.perform(get("/api/v1/dashboard/summary").with(bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalServers").value(1))
                 .andExpect(jsonPath("$.downServers").value(1))
@@ -110,10 +115,11 @@ class Milestone8ApiIntegrationTest {
     @Test
     void rejectsInvalidRangesAndPagination() throws Exception {
         mockMvc.perform(get("/api/v1/servers/{id}/metrics/history", server.getId())
+                        .with(bearer(token))
                         .param("from", base.plusSeconds(2).toString())
                         .param("to", base.toString()))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(get("/api/v1/alerts").param("size", "101"))
+        mockMvc.perform(get("/api/v1/alerts").with(bearer(token)).param("size", "101"))
                 .andExpect(status().isBadRequest());
     }
 }

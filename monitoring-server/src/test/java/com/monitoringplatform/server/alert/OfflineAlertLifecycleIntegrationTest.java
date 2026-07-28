@@ -24,6 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static com.monitoringplatform.server.auth.AuthTestSupport.*;
 
 @Testcontainers
 @SpringBootTest(properties = "monitoring.offline-check-interval=24h")
@@ -51,6 +52,7 @@ class OfflineAlertLifecycleIntegrationTest {
 
     @Test
     void offlineAlertIsCreatedOnceAndHeartbeatResolvesIt() throws Exception {
+        String token = login(mockMvc);
         AgentCredentialService.AgentCredential credential = credentialService.generate();
         MonitoredServer server = new MonitoredServer(
                 "offline-lifecycle-host",
@@ -100,14 +102,16 @@ class OfflineAlertLifecycleIntegrationTest {
                     assertThat(alert.getResolvedAt()).isNotNull();
                 });
 
-        mockMvc.perform(get("/api/v1/servers/{id}/alerts", server.getId()))
+        mockMvc.perform(get("/api/v1/servers/{id}/alerts", server.getId())
+                        .with(bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].serverId").value(server.getId().toString()))
                 .andExpect(jsonPath("$[0].alertType").value("SERVER_OFFLINE"))
                 .andExpect(jsonPath("$[0].status").value("RESOLVED"));
 
-        mockMvc.perform(get("/api/v1/alerts").param("status", "RESOLVED"))
+        mockMvc.perform(get("/api/v1/alerts").with(bearer(token))
+                        .param("status", "RESOLVED"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].status").value("RESOLVED"));
     }

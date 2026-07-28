@@ -1,2 +1,7 @@
 monitoring:
   offline-check-interval: 24h
+  security:
+    jwt-secret: test-jwt-secret-with-at-least-thirty-two-characters
+    jwt-expiration: PT1H
+    admin-username: test-admin
+    admin-password: test-password

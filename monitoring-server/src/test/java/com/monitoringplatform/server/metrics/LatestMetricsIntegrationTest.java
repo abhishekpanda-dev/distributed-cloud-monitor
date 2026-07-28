@@ -3,6 +3,7 @@ package com.monitoringplatform.server.metrics;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.monitoringplatform.server.metrics.dto.LatestMetricsResponse;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,6 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static com.monitoringplatform.server.auth.AuthTestSupport.*;
 
 @Testcontainers
 @SpringBootTest
@@ -58,6 +60,12 @@ class LatestMetricsIntegrationTest {
 
     @Autowired
     private StringRedisTemplate redisTemplate;
+    private String token;
+
+    @BeforeEach
+    void authenticate() throws Exception {
+        token = login(mockMvc);
+    }
 
     @Test
     void acceptedHeartbeatWritesCacheWithSixtySecondTtl() throws Exception {
@@ -93,7 +101,8 @@ class LatestMetricsIntegrationTest {
                 Duration.ofSeconds(60)
         );
 
-        mockMvc.perform(get("/api/v1/servers/{id}/metrics/latest", agent.serverId()))
+        mockMvc.perform(get("/api/v1/servers/{id}/metrics/latest", agent.serverId())
+                        .with(bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cpuUsage").value(77.7))
                 .andExpect(jsonPath("$.memoryUsage").value(66.6));
@@ -106,7 +115,8 @@ class LatestMetricsIntegrationTest {
         String key = LatestMetricsCache.key(agent.serverId());
         redisTemplate.delete(key);
 
-        mockMvc.perform(get("/api/v1/servers/{id}/metrics/latest", agent.serverId()))
+        mockMvc.perform(get("/api/v1/servers/{id}/metrics/latest", agent.serverId())
+                        .with(bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.serverId").value(agent.serverId().toString()))
                 .andExpect(jsonPath("$.cpuUsage").value(42.25));
@@ -117,11 +127,13 @@ class LatestMetricsIntegrationTest {
     @Test
     void missingServerOrHeartbeatReturnsNotFound() throws Exception {
         mockMvc.perform(get(
-                        "/api/v1/servers/{id}/metrics/latest", UUID.randomUUID()))
+                        "/api/v1/servers/{id}/metrics/latest", UUID.randomUUID())
+                        .with(bearer(token)))
                 .andExpect(status().isNotFound());
 
         RegisteredAgent agent = register("no-heartbeat-host");
-        mockMvc.perform(get("/api/v1/servers/{id}/metrics/latest", agent.serverId()))
+        mockMvc.perform(get("/api/v1/servers/{id}/metrics/latest", agent.serverId())
+                        .with(bearer(token)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value(
                         "No heartbeat metrics exist for monitored server '"

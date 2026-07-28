@@ -1,6 +1,7 @@
 package com.monitoringplatform.server.realtime;
 
 import com.monitoringplatform.server.agent.dto.AgentRegistrationResponse;
+import com.monitoringplatform.server.auth.dto.LoginResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -11,6 +12,7 @@ import org.springframework.http.*;
 import org.springframework.messaging.converter.MappingJackson2MessageConverter;
 import org.springframework.messaging.simp.stomp.*;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
+import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -20,6 +22,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -36,9 +39,17 @@ class WebSocketIntegrationTest {
     void subscribersReceiveStructuredHeartbeatAlertAndRecoveryEvents() throws Exception {
         WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
         client.setMessageConverter(new MappingJackson2MessageConverter());
+        LoginResponse login = rest.postForObject("/api/v1/auth/login",
+                Map.of("username", "test-admin", "password", "test-password"),
+                LoginResponse.class);
+        assertThat(login).isNotNull();
+        StompHeaders connectHeaders = new StompHeaders();
+        connectHeaders.set("Authorization", "Bearer " + login.accessToken());
         StompSession session = client.connectAsync(
                 "ws://localhost:" + port + WebSocketConfig.ENDPOINT,
-                new StompSessionHandlerAdapter() {}).get(10, TimeUnit.SECONDS);
+                new WebSocketHttpHeaders(), connectHeaders,
+                new StompSessionHandlerAdapter() {})
+                .get(10, TimeUnit.SECONDS);
 
         BlockingQueue<Map<String, Object>> heartbeatEvents = new LinkedBlockingQueue<>();
         BlockingQueue<Map<String, Object>> alertEvents = new LinkedBlockingQueue<>();
@@ -83,6 +94,16 @@ class WebSocketIntegrationTest {
                 .containsEntry("status", "UP");
 
         session.disconnect();
+        client.stop();
+    }
+
+    @Test
+    void connectionWithoutJwtIsRejected() {
+        WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
+        assertThatThrownBy(() -> client.connectAsync(
+                        "ws://localhost:" + port + WebSocketConfig.ENDPOINT,
+                        new StompSessionHandlerAdapter() {}).get(10, TimeUnit.SECONDS))
+                .isInstanceOf(ExecutionException.class);
         client.stop();
     }
 

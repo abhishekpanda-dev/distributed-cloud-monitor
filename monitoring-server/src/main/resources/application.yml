@@ -30,3 +30,8 @@ monitoring:
   offline-check-interval: 30s
   offline-threshold: 60s
   latest-metrics-cache-ttl: 60s
+  security:
+    jwt-secret: ${JWT_SECRET:development-only-jwt-secret-change-before-production}
+    jwt-expiration: ${JWT_EXPIRATION:PT1H}
+    admin-username: ${ADMIN_USERNAME:admin}
+    admin-password: ${ADMIN_PASSWORD:change-me}
