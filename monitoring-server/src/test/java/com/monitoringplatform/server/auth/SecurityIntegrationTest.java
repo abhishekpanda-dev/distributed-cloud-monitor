@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 import static com.monitoringplatform.server.auth.AuthTestSupport.*;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -53,6 +54,35 @@ class SecurityIntegrationTest {
     void missingTokenIsRejected() throws Exception {
         mockMvc.perform(get("/api/v1/dashboard/summary"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void approvedFrontendPreflightSucceeds() throws Exception {
+        mockMvc.perform(options("/api/v1/auth/login")
+                        .header("Origin", "http://localhost:5173")
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers",
+                                "Authorization, Content-Type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(
+                        "Access-Control-Allow-Origin", "http://localhost:5173"))
+                .andExpect(header().string(
+                        "Access-Control-Allow-Methods", containsString("POST")))
+                .andExpect(header().string(
+                        "Access-Control-Allow-Headers", containsString("Content-Type")))
+                .andExpect(header().doesNotExist(
+                        "Access-Control-Allow-Credentials"));
+    }
+
+    @Test
+    void unapprovedOriginIsRejected() throws Exception {
+        mockMvc.perform(options("/api/v1/auth/login")
+                        .header("Origin", "https://unapproved.example")
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "Content-Type"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist(
+                        "Access-Control-Allow-Origin"));
     }
 
     @Test

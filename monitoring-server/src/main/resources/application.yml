@@ -30,6 +30,8 @@ monitoring:
   offline-check-interval: 30s
   offline-threshold: 60s
   latest-metrics-cache-ttl: 60s
+  cors:
+    allowed-origin: ${MONITORING_CORS_ALLOWED_ORIGIN:http://localhost:5173}
   security:
     jwt-secret: ${JWT_SECRET:development-only-jwt-secret-change-before-production}
     jwt-expiration: ${JWT_EXPIRATION:PT1H}
