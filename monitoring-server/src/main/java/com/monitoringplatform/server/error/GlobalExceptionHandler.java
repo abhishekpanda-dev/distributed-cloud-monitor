@@ -6,6 +6,7 @@ import com.monitoringplatform.server.heartbeat.AgentIdentityMismatchException;
 import com.monitoringplatform.server.heartbeat.ServerNotFoundException;
 import com.monitoringplatform.server.metrics.LatestMetricsNotFoundException;
 import com.monitoringplatform.server.security.InvalidAgentKeyException;
+import com.monitoringplatform.server.observability.MonitoringMetrics;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +24,11 @@ import java.util.UUID;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    private final MonitoringMetrics metrics;
+
+    public GlobalExceptionHandler(MonitoringMetrics metrics) {
+        this.metrics = metrics;
+    }
 
     @ExceptionHandler(DuplicateHostnameException.class)
     public ResponseEntity<ApiErrorResponse> handleDuplicateHostname(
@@ -82,6 +88,7 @@ public class GlobalExceptionHandler {
             MethodArgumentNotValidException exception,
             HttpServletRequest request
     ) {
+        metrics.validationFailed();
         Map<String, String> validationErrors = new LinkedHashMap<>();
         for (FieldError fieldError : exception.getBindingResult().getFieldErrors()) {
             validationErrors.putIfAbsent(fieldError.getField(), fieldError.getDefaultMessage());

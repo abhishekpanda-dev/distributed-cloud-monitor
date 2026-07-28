@@ -84,6 +84,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(
                                 "/health", "/actuator/health",
+                                "/actuator/info", "/actuator/prometheus",
                                 "/api/v1/auth/login",
                                 "/api/v1/agents/register",
                                 "/api/v1/agents/*/heartbeats",

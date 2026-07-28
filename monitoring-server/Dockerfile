@@ -5,7 +5,6 @@ COPY pom.xml .
 COPY monitoring-common/pom.xml monitoring-common/pom.xml
 COPY monitoring-server/pom.xml monitoring-server/pom.xml
 COPY monitoring-agent/pom.xml monitoring-agent/pom.xml
-RUN mvn -B -pl monitoring-server -am dependency:go-offline
 
 COPY monitoring-server/src monitoring-server/src
 RUN mvn -B -pl monitoring-server -am package -DskipTests

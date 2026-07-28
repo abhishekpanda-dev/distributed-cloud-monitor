@@ -101,4 +101,40 @@ class RepositoryIntegrationTest {
                 Integer.class
         )).isEqualTo(1);
     }
+
+    @Test
+    void statusCountsExcludeSoftDeregisteredServersAndTrackRecovery() {
+        Instant now = Instant.parse("2026-07-28T12:00:00Z");
+        MonitoredServer first = serverRepository.save(new MonitoredServer(
+                "status-count-01", "192.0.2.11", "Linux", now,
+                ServerStatus.UP, "hash-01"));
+        MonitoredServer second = serverRepository.save(new MonitoredServer(
+                "status-count-02", "192.0.2.12", "Linux", now,
+                ServerStatus.UP, "hash-02"));
+        MonitoredServer third = serverRepository.save(new MonitoredServer(
+                "status-count-03", "192.0.2.13", "Linux", now,
+                ServerStatus.UP, "hash-03"));
+        serverRepository.flush();
+
+        assertServerCounts(3, 0);
+
+        third.markOffline();
+        serverRepository.saveAndFlush(third);
+        assertServerCounts(2, 1);
+
+        third.recordHeartbeat(now.plusSeconds(5));
+        serverRepository.saveAndFlush(third);
+        assertServerCounts(3, 0);
+
+        first.deregister(now.plusSeconds(10));
+        serverRepository.saveAndFlush(first);
+        assertServerCounts(2, 0);
+    }
+
+    private void assertServerCounts(long healthy, long down) {
+        assertThat(serverRepository.countByActiveTrueAndStatus(ServerStatus.UP))
+                .isEqualTo(healthy);
+        assertThat(serverRepository.countByActiveTrueAndStatus(ServerStatus.DOWN))
+                .isEqualTo(down);
+    }
 }

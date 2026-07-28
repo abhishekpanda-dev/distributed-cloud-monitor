@@ -26,6 +26,23 @@ spring:
   flyway:
     enabled: true
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+  info:
+    env:
+      enabled: true
+
+info:
+  application:
+    name: ${spring.application.name}
+    description: Distributed infrastructure monitoring server
+
 monitoring:
   offline-check-interval: 30s
   offline-threshold: 60s
